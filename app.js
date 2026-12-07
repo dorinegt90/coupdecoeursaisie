@@ -12,10 +12,10 @@ let customStart = null;
 let customEnd = null;
 let currentDetailContact = null;
 let editingSuiviId = null;
-let dashboardFilter = null; // null | 'nouveaux' | 'decouverte' | 'signatures' | 'ca'
+let dashboardFilter = null; // null | 'nouveaux' | 'decouverte' | 'rdv' | 'signatures' | 'ca'
 
 const FILTER_LABELS = {
-  nouveaux: 'Nouveaux contacts', decouverte: 'Appels découverte',
+  nouveaux: 'Nouveaux contacts', decouverte: 'Appels découverte', rdv: 'RDV physiques',
   signatures: 'Signatures', ca: "Chiffre d'affaires",
 };
 
@@ -466,17 +466,21 @@ function computeStats() {
 
   const nouveaux = contacts.filter(c => inRange(c.created_at, start, end)).length;
   const decouverteIds = new Set();
+  const rdvIds = new Set();
   const signatureIds = new Set();
 
   statutHistorique.forEach(h => {
     if (!inRange(h.date_changement, start, end)) return;
     if (h.statut === 'Appel découverte programmé') decouverteIds.add(h.contact_id); // anciennes lignes d'historique
+    if (h.statut === 'RDV physique programmé') rdvIds.add(h.contact_id); // anciennes lignes d'historique
     if (h.statut === 'Adhérent') signatureIds.add(h.contact_id);
   });
   // Appels découverte dont le jour tombe dans la période
   contacts.forEach(c => {
     const d = getSchedule(c.id).appel_decouverte_date;
     if (d && inRange(d + 'T12:00:00', start, end)) decouverteIds.add(c.id);
+    const r = getSchedule(c.id).rdv_physique_date;
+    if (r && inRange(r + 'T12:00:00', start, end)) rdvIds.add(c.id);
   });
 
   let ca = 0;
@@ -485,7 +489,7 @@ function computeStats() {
     if (adh) ca += Number(adh.montant) || 0;
   });
 
-  return { nouveaux, decouverte: decouverteIds.size, signatures: signatureIds.size, ca, start, end };
+  return { nouveaux, decouverte: decouverteIds.size, rdv: rdvIds.size, signatures: signatureIds.size, ca, start, end };
 }
 
 function getDashboardFilterContacts(type, start, end) {
@@ -498,6 +502,16 @@ function getDashboardFilterContacts(type, start, end) {
       .map(h => h.contact_id));
     contacts.forEach(c => {
       const d = getSchedule(c.id).appel_decouverte_date;
+      if (d && inRange(d + 'T12:00:00', start, end)) ids.add(c.id);
+    });
+    return contacts.filter(c => ids.has(c.id));
+  }
+  if (type === 'rdv') {
+    const ids = new Set(statutHistorique
+      .filter(h => h.statut === 'RDV physique programmé' && inRange(h.date_changement, start, end))
+      .map(h => h.contact_id));
+    contacts.forEach(c => {
+      const d = getSchedule(c.id).rdv_physique_date;
       if (d && inRange(d + 'T12:00:00', start, end)) ids.add(c.id);
     });
     return contacts.filter(c => ids.has(c.id));
@@ -531,6 +545,7 @@ function renderDashboard() {
 
   document.getElementById('stat-nouveaux').textContent = stats.nouveaux;
   document.getElementById('stat-decouverte').textContent = stats.decouverte;
+  document.getElementById('stat-rdv').textContent = stats.rdv;
   document.getElementById('stat-signatures').textContent = stats.signatures;
   document.getElementById('stat-ca').textContent = stats.ca.toLocaleString('fr-FR', { minimumFractionDigits: 0 }) + ' €';
 
@@ -539,7 +554,7 @@ function renderDashboard() {
   document.getElementById('period-arrow-prev').classList.toggle('hidden-arrow', periodMode === 'custom');
   document.getElementById('period-arrow-next').classList.toggle('hidden-arrow', periodMode === 'custom');
 
-  ['nouveaux', 'decouverte', 'signatures', 'ca'].forEach(type => {
+  ['nouveaux', 'decouverte', 'rdv', 'signatures', 'ca'].forEach(type => {
     document.getElementById(`stat-card-${type}`).classList.toggle('active-filter', dashboardFilter === type);
   });
 
