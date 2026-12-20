@@ -103,6 +103,12 @@
       <button id="clear-dashboard-filter" class="hidden" onclick="clearDashboardFilter()" title="Retirer le filtre">✕ retirer le filtre</button>
     </div>
     <div id="recent-contacts-list"></div>
+
+    <div class="recent-list-title birthdays-title">
+      <span>🎂 Anniversaires des 30 prochains jours <span id="birthdays-count"></span></span>
+    </div>
+    <div id="birthdays-list"></div>
+    <div id="birthdays-hint" class="birthdays-hint"></div>
   </div>
 
   <!-- ---------------- CONTACTS ---------------- -->
@@ -249,6 +255,10 @@
       <div class="field"><label>Âge</label><input type="number" id="f-age" min="18" max="120"></div>
       <div class="field"><label>Email</label><input type="email" id="f-email"></div>
       <div class="field"><label>Téléphone</label><input type="tel" id="f-telephone"></div>
+    </div>
+    <div class="form-grid" style="grid-template-columns:1fr 4fr;">
+      <div class="field"><label>Date de naissance</label><input type="date" id="f-naissance"></div>
+      <div></div>
     </div>
     <div class="form-grid" style="grid-template-columns:2fr 1fr 1fr 1fr;">
       <div class="field"><label>Adresse</label><input type="text" id="f-adresse"></div>
@@ -564,6 +574,20 @@
     <div class="form-actions">
       <button class="btn-secondary" onclick="closeAgendaSettings()">Annuler</button>
       <button class="btn-primary" onclick="saveAgendaSettings()">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= MODALE : ANNIVERSAIRES (à l'ouverture) ================= -->
+<div id="modal-birthdays" class="modal-overlay hidden">
+  <div class="modal-box" style="max-width:480px;">
+    <div class="modal-header">
+      <div class="modal-title"><span style="font-weight:600;">🎂 Anniversaires</span></div>
+      <button class="icon-btn" onclick="closeBirthdayPopup()">✕</button>
+    </div>
+    <div id="birthday-popup-body"></div>
+    <div class="form-actions" style="margin-top:14px;">
+      <button class="btn-primary" onclick="closeBirthdayPopup()">Fermer</button>
     </div>
   </div>
 </div>
