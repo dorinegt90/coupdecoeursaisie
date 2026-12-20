@@ -12,6 +12,7 @@ create table if not exists contacts (
   nom             text not null,
   prenom          text not null,
   age             integer,
+  date_naissance  date,   -- Pour les anniversaires (tableau de bord + popup)
   email           text,
   telephone       text,
   adresse         text,
