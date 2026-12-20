@@ -383,3 +383,8 @@ table.data-table tbody tr:hover { background: var(--accent-bg); }
 .detail-two-cols > div { min-width: 0; }
 @media (max-width: 900px) { .detail-two-cols { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .stat-grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* ---------- Anniversaires ---------- */
+.birthdays-title { margin-top: 24px; }
+.birthday-icon { font-size: 16px; }
+.birthdays-hint { font-size: 11px; color: var(--ink-soft); margin-top: 8px; }
