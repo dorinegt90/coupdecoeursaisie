@@ -12,6 +12,7 @@ let customStart = null;
 let customEnd = null;
 let currentDetailContact = null;
 let editingSuiviId = null;
+let birthdayPopupShown = false;
 let dashboardFilter = null; // null | 'nouveaux' | 'decouverte' | 'rdv' | 'signatures' | 'ca'
 
 const FILTER_LABELS = {
@@ -91,7 +92,7 @@ function showLogin() {
 function showApp() {
   document.getElementById('login-screen').classList.add('hidden');
   document.getElementById('app-shell').classList.remove('hidden');
-  loadAllData();
+  loadAllData().then(showBirthdayPopupOnce);
   checkBackupReminder();
 }
 
@@ -111,6 +112,7 @@ async function handleLogin() {
 }
 
 async function handleLogout() {
+  birthdayPopupShown = false;
   await supabaseClient.auth.signOut();
   showLogin();
 }
@@ -541,6 +543,7 @@ function periodLabel(mode, start, end) {
 }
 
 function renderDashboard() {
+  renderBirthdays();
   const stats = computeStats();
 
   document.getElementById('stat-nouveaux').textContent = stats.nouveaux;
@@ -595,6 +598,111 @@ function renderDashboard() {
       <span class="badge ${badgeClass(getStatut(c.id))}">${getStatut(c.id)}</span>
     </div>
   `).join('');
+}
+
+// ---------------------------------------------------------
+// Anniversaires (30 jours glissants + popup à l'ouverture)
+// ---------------------------------------------------------
+const MOIS_FR = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+
+function parseBirthDate(str) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(str || '');
+  return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
+}
+function formatBirthDateFR(str) {
+  const b = parseBirthDate(str);
+  return b ? `${b.d} ${MOIS_FR[b.m - 1]} ${b.y}` : '';
+}
+function ageFromBirthDate(str, ref) {
+  const b = parseBirthDate(str);
+  if (!b) return null;
+  const t = ref || new Date();
+  let age = t.getFullYear() - b.y;
+  if (t.getMonth() + 1 < b.m || (t.getMonth() + 1 === b.m && t.getDate() < b.d)) age--;
+  return age >= 0 ? age : null;
+}
+
+// Liste des anniversaires des `days` prochains jours (aujourd'hui inclus), triés par date.
+// Un anniversaire du 29 février est fêté le 28 février les années non bissextiles.
+function getUpcomingBirthdays(days, ref) {
+  const today = ref ? new Date(ref) : new Date();
+  today.setHours(0, 0, 0, 0);
+  const out = [];
+  contacts.forEach(c => {
+    const b = parseBirthDate(c.date_naissance);
+    if (!b) return;
+    let year = today.getFullYear();
+    for (let i = 0; i < 2; i++, year++) {
+      let day = b.d;
+      if (b.m === 2 && b.d === 29 && !(year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0))) day = 28;
+      const next = new Date(year, b.m - 1, day);
+      const diff = Math.round((next - today) / 86400000);
+      if (diff >= 0) {
+        if (diff <= days) out.push({ contact: c, date: next, daysUntil: diff, turning: year - b.y });
+        break;
+      }
+    }
+  });
+  return out.sort((x, y) => x.daysUntil - y.daysUntil
+    || (x.contact.nom || '').localeCompare(y.contact.nom || '', 'fr'));
+}
+
+function birthdayWhenLabel(daysUntil, date) {
+  if (daysUntil === 0) return "Aujourd'hui";
+  if (daysUntil === 1) return 'Demain';
+  const jour = date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return `${jour} (dans ${daysUntil} jours)`;
+}
+
+function birthdayRowHTML(it, withWhen) {
+  const c = it.contact;
+  return `
+    <div class="recent-row" onclick="openContactDetail('${c.id}'); closeBirthdayPopup();">
+      <div class="recent-left">
+        <div class="avatar" style="background:${getAvatarColor(getStatut(c.id))}">${initials(c)}</div>
+        <div>
+          <div class="recent-name">${escapeHtml(c.prenom)} ${escapeHtml(c.nom)}</div>
+          <div class="recent-meta">${it.turning} ans${withWhen ? ' · ' + birthdayWhenLabel(it.daysUntil, it.date) : ''}</div>
+        </div>
+      </div>
+      <span class="birthday-icon">🎂</span>
+    </div>`;
+}
+
+function renderBirthdays() {
+  const el = document.getElementById('birthdays-list');
+  if (!el) return;
+  const list = getUpcomingBirthdays(30);
+  const noDate = contacts.filter(c => !c.date_naissance).length;
+  document.getElementById('birthdays-count').textContent = list.length ? `(${list.length})` : '';
+  el.innerHTML = list.length
+    ? list.map(it => birthdayRowHTML(it, true)).join('')
+    : '<div class="empty-state">Aucun anniversaire dans les 30 prochains jours</div>';
+  const hint = document.getElementById('birthdays-hint');
+  hint.textContent = noDate > 0
+    ? `${noDate} contact${noDate > 1 ? 's' : ''} sans date de naissance (non pris en compte).` : '';
+}
+
+function showBirthdayPopupOnce() {
+  if (birthdayPopupShown) return;
+  birthdayPopupShown = true;
+  const week = getUpcomingBirthdays(7);
+  if (week.length === 0) return;
+  const today = week.filter(it => it.daysUntil === 0);
+  const later = week.filter(it => it.daysUntil > 0);
+  let html = '';
+  if (today.length) {
+    html += `<div class="detail-section-title">Aujourd'hui</div>` + today.map(it => birthdayRowHTML(it, false)).join('');
+  }
+  if (later.length) {
+    html += `<div class="detail-section-title">Dans les 7 prochains jours</div>` + later.map(it => birthdayRowHTML(it, true)).join('');
+  }
+  document.getElementById('birthday-popup-body').innerHTML = html;
+  resetModalPosition('modal-birthdays');
+  document.getElementById('modal-birthdays').classList.remove('hidden');
+}
+function closeBirthdayPopup() {
+  document.getElementById('modal-birthdays').classList.add('hidden');
 }
 
 // ---------------------------------------------------------
@@ -850,7 +958,7 @@ function openContactForm() {
   document.getElementById('form-title').textContent = 'Nouveau contact';
   document.getElementById('form-contact-id').value = '';
   document.getElementById('f-date').value = new Date().toISOString().slice(0, 10);
-  ['f-nom', 'f-prenom', 'f-age', 'f-email', 'f-telephone', 'f-adresse', 'f-deptcp', 'f-ville']
+  ['f-nom', 'f-prenom', 'f-age', 'f-naissance', 'f-email', 'f-telephone', 'f-adresse', 'f-deptcp', 'f-ville']
     .forEach(id => document.getElementById(id).value = '');
   setRichHTML('f-commentaire', '');
   document.getElementById('f-pays').value = 'France';
@@ -873,7 +981,9 @@ async function saveContactForm() {
   const payload = {
     created_at: dateVal ? new Date(dateVal).toISOString() : new Date().toISOString(),
     nom, prenom,
-    age: document.getElementById('f-age').value ? Number(document.getElementById('f-age').value) : null,
+    date_naissance: document.getElementById('f-naissance').value || null,
+    age: document.getElementById('f-age').value ? Number(document.getElementById('f-age').value)
+      : ageFromBirthDate(document.getElementById('f-naissance').value),
     email: document.getElementById('f-email').value.trim() || null,
     telephone: document.getElementById('f-telephone').value.trim() || null,
     adresse: document.getElementById('f-adresse').value.trim() || null,
@@ -1002,6 +1112,7 @@ function renderDetailViewFields(c) {
   document.getElementById('detail-view-fields').innerHTML = [
     field('Date', formatDateFR(c.created_at, true)),
     field('Âge', c.age),
+    field('Date de naissance', c.date_naissance ? formatBirthDateFR(c.date_naissance) : null),
     field('Prénom', c.prenom),
     field('Nom', c.nom),
     fieldEmail('Email', c.email),
@@ -1026,6 +1137,10 @@ function renderDetailEditFields(c) {
     <div class="form-grid grid-2">
       <div class="field"><label>Âge</label><input type="number" id="e-age" value="${c.age || ''}"></div>
       <div class="field"><label>Email</label><input type="email" id="e-email" value="${escapeHtml(c.email || '')}"></div>
+    </div>
+    <div class="form-grid grid-2">
+      <div class="field"><label>Date de naissance</label><input type="date" id="e-naissance" value="${c.date_naissance || ''}"></div>
+      <div></div>
     </div>
     <div class="form-grid grid-2">
       <div class="field"><label>Téléphone</label><input id="e-telephone" value="${escapeHtml(c.telephone || '')}"></div>
@@ -1099,7 +1214,9 @@ async function saveEditedFields() {
   const payload = {
     nom: document.getElementById('e-nom').value.trim(),
     prenom: document.getElementById('e-prenom').value.trim(),
-    age: document.getElementById('e-age').value ? Number(document.getElementById('e-age').value) : null,
+    date_naissance: document.getElementById('e-naissance').value || null,
+    age: document.getElementById('e-age').value ? Number(document.getElementById('e-age').value)
+      : ageFromBirthDate(document.getElementById('e-naissance').value),
     email: document.getElementById('e-email').value.trim() || null,
     telephone: document.getElementById('e-telephone').value.trim() || null,
     ville: document.getElementById('e-ville').value.trim() || null,
