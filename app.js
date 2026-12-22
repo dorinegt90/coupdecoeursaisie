@@ -826,7 +826,7 @@ function buildContactRows() {
       email: c.email, telephone: c.telephone, adresse: c.adresse, dept_cp: c.dept_cp, ville: c.ville, pays: c.pays,
       connu_par: c.connu_par, type_contact: c.type_contact, commentaire: getLatestComment(c.id),
       statut: getStatut(c.id), formule: adh ? adh.type_formule : null,
-      date_maj: getLastActivityDate(c.id), brevo_synced_at: c.brevo_synced_at,
+      date_maj: getLastActivityDate(c.id), brevo_synced_at: c.brevo_synced_at, brevo_liste: c.brevo_liste,
     };
   });
 }
@@ -852,7 +852,6 @@ function renderContactsTable() {
     tbody.innerHTML = `<tr><td colspan="15" class="empty-state">Aucun contact ne correspond à cette recherche</td></tr>`;
   } else {
     tbody.innerHTML = rows.map(r => {
-      const brevoSent = !!r.brevo_synced_at;
       return `
       <tr onclick="openContactDetail('${r.id}')">
         <td data-col="date">${formatDateFR(r.created_at)}</td>
@@ -869,7 +868,7 @@ function renderContactsTable() {
         <td data-col="statut"><span class="badge ${badgeClass(r.statut)}">${r.statut}</span></td>
         <td data-col="formule">${r.formule ? escapeHtml(r.formule) : '<span class="cell-muted">—</span>'}</td>
         <td data-col="datemaj" class="cell-muted">${formatDateTimeFR(r.date_maj)}</td>
-        <td data-col="brevo"><button class="row-action-btn ${brevoSent ? 'row-action-sent' : ''}" onclick="event.stopPropagation(); sendToBrevo('${r.id}', this)" title="Envoyer directement vers Brevo">${brevoSent ? 'Envoyé' : 'Envoyer'}</button></td>
+        <td data-col="brevo">${brevoCellHTML(r)}</td>
       </tr>`;
     }).join('');
   }
@@ -1597,16 +1596,37 @@ function brevoCsvRow(fields) {
   return fields.map(f => `"${String(f == null ? '' : f).replace(/"/g, '""')}"`).join(',');
 }
 
-async function sendToBrevo(id, btnEl) {
+// Cellule « Brevo » : deux boutons, Prospect et Adhérent.
+// Une fois l'un cliqué, il devient « Envoyé » et l'autre est verrouillé.
+function brevoCellHTML(r) {
+  const l = r.brevo_liste;
+  const btn = (key, label) => {
+    const sent = l === key;
+    const locked = !!l && !sent;
+    const cls = 'row-action-btn' + (sent ? ' row-action-sent' : '') + (locked ? ' row-action-locked' : '');
+    const title = sent ? `Envoyé dans la liste ${label}`
+      : locked ? 'Indisponible : ce contact est déjà dans l\'autre liste'
+      : `Envoyer dans la liste Brevo « ${label} »`;
+    return `<button class="${cls}" ${sent || locked ? 'disabled' : ''} onclick="sendToBrevo('${r.id}', '${key}', this)" title="${title}">${sent ? 'Envoyé' : label}</button>`;
+  };
+  return `<div class="brevo-btns" onclick="event.stopPropagation()">${btn('prospect', 'Prospect')}${btn('adherent', 'Adhérent')}</div>`;
+}
+
+async function sendToBrevo(id, liste, btnEl) {
   const c = contacts.find(x => x.id === id);
-  if (!c) return;
+  if (!c || c.brevo_liste) return;
+  if (liste !== 'prospect' && liste !== 'adherent') return;
   if (!c.email || !c.email.trim()) {
     alert("Ce contact n'a pas d'adresse email, impossible de l'envoyer à Brevo.");
     return;
   }
 
+  const cell = btnEl ? btnEl.closest('td') : null;
+  const buttons = cell ? cell.querySelectorAll('button') : [];
   const original = btnEl ? btnEl.textContent : null;
-  if (btnEl) { btnEl.textContent = '...'; btnEl.disabled = true; }
+  buttons.forEach(b => { b.disabled = true; });
+  if (btnEl) btnEl.textContent = '...';
+  let done = false;
 
   try {
     const { data: sessionData } = await supabaseClient.auth.getSession();
@@ -1619,7 +1639,7 @@ async function sendToBrevo(id, btnEl) {
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
       body: JSON.stringify({
         email: c.email.trim(), firstname: c.prenom || '', lastname: c.nom || '',
-        sms: phone, landline: phone, whatsapp: phone,
+        sms: phone, landline: phone, whatsapp: phone, liste,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -1629,19 +1649,20 @@ async function sendToBrevo(id, btnEl) {
     }
 
     const now = new Date().toISOString();
-    const { error: updError } = await supabaseClient.from('contacts').update({ brevo_synced_at: now }).eq('id', c.id);
+    const { error: updError } = await supabaseClient.from('contacts')
+      .update({ brevo_synced_at: now, brevo_liste: liste }).eq('id', c.id);
     if (updError) { alert("Envoyé à Brevo, mais l'état n'a pas pu être enregistré : " + updError.message); return; }
     c.brevo_synced_at = now;
-
-    if (btnEl) {
-      btnEl.textContent = 'Envoyé';
-      btnEl.classList.add('row-action-sent');
-      btnEl.disabled = false;
-    }
+    c.brevo_liste = liste;
+    done = true;
+    if (cell) cell.innerHTML = brevoCellHTML(c);
   } catch (e) {
     alert("Impossible de contacter Brevo : " + e.message);
   } finally {
-    if (btnEl && btnEl.disabled && btnEl.textContent === '...') { btnEl.textContent = original; btnEl.disabled = false; }
+    if (!done) {
+      buttons.forEach(b => { b.disabled = false; });
+      if (btnEl) btnEl.textContent = original;
+    }
   }
 }
 
