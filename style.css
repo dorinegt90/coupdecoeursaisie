@@ -388,3 +388,9 @@ table.data-table tbody tr:hover { background: var(--accent-bg); }
 .birthdays-title { margin-top: 24px; }
 .birthday-icon { font-size: 16px; }
 .birthdays-hint { font-size: 11px; color: var(--ink-soft); margin-top: 8px; }
+
+/* ---------- Colonne Brevo : boutons Prospect / Adhérent ---------- */
+.brevo-btns { display: flex; gap: 6px; }
+.row-action-sent:disabled { opacity: 1; cursor: default; }
+.row-action-locked:disabled { opacity: 0.4; cursor: not-allowed; }
+.row-action-locked:hover { background: transparent; color: inherit; }
