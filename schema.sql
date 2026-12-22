@@ -27,6 +27,7 @@ create table if not exists contacts (
   notes_appel     text,   -- Notes de l'appel découverte
   notes_rdv_physique text, -- Notes du RDV physique
   brevo_synced_at timestamptz,
+  brevo_liste     text check (brevo_liste in ('prospect', 'adherent')), -- liste Brevo choisie
   user_id         uuid not null default auth.uid()
 );
 
