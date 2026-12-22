@@ -92,6 +92,7 @@ function showLogin() {
 function showApp() {
   document.getElementById('login-screen').classList.add('hidden');
   document.getElementById('app-shell').classList.remove('hidden');
+  loadColumnWidthsFromAccount();
   loadAllData().then(showBirthdayPopupOnce);
   checkBackupReminder();
 }
@@ -346,6 +347,31 @@ function getColumnWidths() {
   return contactColWidths;
 }
 
+// Mémorisation : dans le navigateur (immédiat) ET dans le compte de connexion (retrouvé
+// sur un autre ordinateur ou après un nettoyage du navigateur).
+let colWidthsSaveTimer = null;
+function saveColumnWidths() {
+  const widths = getColumnWidths();
+  try { localStorage.setItem(COL_WIDTHS_KEY, JSON.stringify(widths)); } catch (e) { /* ignore */ }
+  clearTimeout(colWidthsSaveTimer);
+  colWidthsSaveTimer = setTimeout(() => {
+    supabaseClient.auth.updateUser({ data: { contactsColumnWidths: widths } })
+      .then(({ error }) => { if (error) console.warn('Largeurs de colonnes non synchronisées :', error.message); });
+  }, 600);
+}
+
+async function loadColumnWidthsFromAccount() {
+  try {
+    const { data } = await supabaseClient.auth.getUser();
+    const saved = data && data.user && data.user.user_metadata && data.user.user_metadata.contactsColumnWidths;
+    if (saved && typeof saved === 'object') {
+      contactColWidths = Object.assign({}, DEFAULT_COL_WIDTHS, saved);
+      try { localStorage.setItem(COL_WIDTHS_KEY, JSON.stringify(contactColWidths)); } catch (e) { /* ignore */ }
+      applyColumnWidths();
+    }
+  } catch (e) { /* on garde les largeurs du navigateur */ }
+}
+
 function applyColumnWidths() {
   const table = document.getElementById('contacts-table');
   if (!table) return;
@@ -361,8 +387,8 @@ function applyColumnWidths() {
       h.addEventListener('dblclick', ev => {
         ev.stopPropagation();
         widths[key] = DEFAULT_COL_WIDTHS[key];
-        localStorage.setItem(COL_WIDTHS_KEY, JSON.stringify(widths));
         applyColumnWidths();
+        saveColumnWidths();
       });
       h.addEventListener('pointerdown', ev => startColumnResize(ev, th, h));
       th.appendChild(h);
@@ -388,7 +414,7 @@ function startColumnResize(ev, th, handle) {
     handle.removeEventListener('pointermove', onMove);
     handle.removeEventListener('pointerup', onUp);
     handle.removeEventListener('pointercancel', onUp);
-    localStorage.setItem(COL_WIDTHS_KEY, JSON.stringify(getColumnWidths()));
+    saveColumnWidths();
   };
   handle.addEventListener('pointermove', onMove);
   handle.addEventListener('pointerup', onUp);
