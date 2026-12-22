@@ -330,6 +330,72 @@ function onColumnToggle() {
   applyColumnVisibility();
 }
 
+const COL_WIDTHS_KEY = 'contactsColumnWidths';
+const DEFAULT_COL_WIDTHS = {
+  date: 110, prenom: 100, nom: 110, age: 55, email: 220, telephone: 120, deptcp: 80, ville: 120,
+  pays: 80, typecontact: 130, commentaire: 220, statut: 100, formule: 80, datemaj: 150, brevo: 80,
+};
+let contactColWidths = null;
+
+function getColumnWidths() {
+  if (!contactColWidths) {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(COL_WIDTHS_KEY)) || {}; } catch (e) { /* ignore */ }
+    contactColWidths = Object.assign({}, DEFAULT_COL_WIDTHS, saved);
+  }
+  return contactColWidths;
+}
+
+function applyColumnWidths() {
+  const table = document.getElementById('contacts-table');
+  if (!table) return;
+  const widths = getColumnWidths();
+  let total = 0;
+  table.querySelectorAll('thead th[data-col]').forEach(th => {
+    const key = th.dataset.col;
+    if (!th.querySelector('.col-resizer')) {
+      const h = document.createElement('span');
+      h.className = 'col-resizer';
+      h.title = 'Glisser pour changer la largeur (double-clic : réinitialiser)';
+      h.addEventListener('click', ev => ev.stopPropagation());
+      h.addEventListener('dblclick', ev => {
+        ev.stopPropagation();
+        widths[key] = DEFAULT_COL_WIDTHS[key];
+        localStorage.setItem(COL_WIDTHS_KEY, JSON.stringify(widths));
+        applyColumnWidths();
+      });
+      h.addEventListener('pointerdown', ev => startColumnResize(ev, th, h));
+      th.appendChild(h);
+    }
+    th.style.width = widths[key] + 'px';
+    if (!th.classList.contains('hidden')) total += widths[key];
+  });
+  table.style.width = total + 'px';
+}
+
+function startColumnResize(ev, th, handle) {
+  ev.preventDefault();
+  ev.stopPropagation();
+  const key = th.dataset.col;
+  const startX = ev.clientX;
+  const startW = widthsOf(key);
+  handle.setPointerCapture(ev.pointerId);
+  const onMove = (m) => {
+    getColumnWidths()[key] = Math.max(40, Math.round(startW + m.clientX - startX));
+    applyColumnWidths();
+  };
+  const onUp = () => {
+    handle.removeEventListener('pointermove', onMove);
+    handle.removeEventListener('pointerup', onUp);
+    handle.removeEventListener('pointercancel', onUp);
+    localStorage.setItem(COL_WIDTHS_KEY, JSON.stringify(getColumnWidths()));
+  };
+  handle.addEventListener('pointermove', onMove);
+  handle.addEventListener('pointerup', onUp);
+  handle.addEventListener('pointercancel', onUp);
+}
+function widthsOf(key) { return getColumnWidths()[key]; }
+
 function applyColumnVisibility() {
   const visible = getVisibleColumns();
   CONTACT_COLUMNS.forEach(c => {
@@ -337,6 +403,7 @@ function applyColumnVisibility() {
       el.classList.toggle('hidden', !visible.includes(c.key));
     });
   });
+  applyColumnWidths();
 }
 
 document.addEventListener('click', (e) => {
@@ -864,7 +931,7 @@ function renderContactsTable() {
         <td data-col="ville">${escapeHtml(r.ville || '—')}</td>
         <td data-col="pays">${escapeHtml(r.pays || 'France')}</td>
         <td data-col="typecontact">${escapeHtml(r.type_contact || '—')}</td>
-        <td data-col="commentaire" class="cell-ellipsis cell-muted">${r.commentaire || '—'}</td>
+        <td data-col="commentaire" class="cell-muted"><div class="cell-clamp">${r.commentaire || '—'}</div></td>
         <td data-col="statut"><span class="badge ${badgeClass(r.statut)}">${r.statut}</span></td>
         <td data-col="formule">${r.formule ? escapeHtml(r.formule) : '<span class="cell-muted">—</span>'}</td>
         <td data-col="datemaj" class="cell-muted">${formatDateTimeFR(r.date_maj)}</td>
@@ -1599,22 +1666,22 @@ function brevoCsvRow(fields) {
 // Cellule « Brevo » : deux boutons, Prospect et Adhérent.
 // Une fois l'un cliqué, il devient « Envoyé » et l'autre est verrouillé.
 function brevoCellHTML(r) {
-  const l = r.brevo_liste;
-  const btn = (key, label) => {
-    const sent = l === key;
-    const locked = !!l && !sent;
-    const cls = 'row-action-btn' + (sent ? ' row-action-sent' : '') + (locked ? ' row-action-locked' : '');
-    const title = sent ? `Envoyé dans la liste ${label}`
-      : locked ? 'Indisponible : ce contact est déjà dans l\'autre liste'
-      : `Envoyer dans la liste Brevo « ${label} »`;
-    return `<button class="${cls}" ${sent || locked ? 'disabled' : ''} onclick="sendToBrevo('${r.id}', '${key}', this)" title="${title}">${sent ? 'Envoyé' : label}</button>`;
-  };
-  return `<div class="brevo-btns" onclick="event.stopPropagation()">${btn('prospect', 'Prospect')}${btn('adherent', 'Adhérent')}</div>`;
+  // Déjà envoyé (liste choisie, ou ancien envoi sans liste enregistrée) : seul « Envoyé » reste.
+  if (r.brevo_liste || r.brevo_synced_at) {
+    const title = r.brevo_liste === 'prospect' ? 'Envoyé dans la liste Prospect'
+      : r.brevo_liste === 'adherent' ? 'Envoyé dans la liste Adhérent'
+      : 'Envoyé vers Brevo';
+    return `<span class="brevo-sent" title="${title}">Envoyé</span>`;
+  }
+  return `<div class="brevo-btns" onclick="event.stopPropagation()">
+    <button class="row-action-btn brevo-mini" onclick="sendToBrevo('${r.id}', 'prospect', this)" title="Envoyer dans la liste Brevo « Prospect »">P</button>
+    <button class="row-action-btn brevo-mini" onclick="sendToBrevo('${r.id}', 'adherent', this)" title="Envoyer dans la liste Brevo « Adhérent »">A</button>
+  </div>`;
 }
 
 async function sendToBrevo(id, liste, btnEl) {
   const c = contacts.find(x => x.id === id);
-  if (!c || c.brevo_liste) return;
+  if (!c || c.brevo_liste || c.brevo_synced_at) return;
   if (liste !== 'prospect' && liste !== 'adherent') return;
   if (!c.email || !c.email.trim()) {
     alert("Ce contact n'a pas d'adresse email, impossible de l'envoyer à Brevo.");
