@@ -306,7 +306,12 @@ button { font-family: inherit; }
 
 .table-scroll { overflow-x: auto; }
 table.data-table { border-collapse: collapse; width: 100%; }
-table.data-table.contacts-wide { min-width: 1250px; }
+table.data-table.contacts-wide { min-width: 0; table-layout: fixed; width: auto; }
+table.data-table.contacts-wide td { overflow: hidden; text-overflow: ellipsis; }
+table.data-table.contacts-wide th { position: relative; overflow: hidden; text-overflow: ellipsis; padding-right: 14px; }
+.col-resizer { position: absolute; top: 0; right: 0; bottom: 0; width: 8px; cursor: col-resize; touch-action: none; }
+.col-resizer:hover, .col-resizer:active { background: rgba(255,255,255,0.35); }
+.cell-clamp { max-height: 2.9em; line-height: 1.4; overflow: hidden; white-space: normal; }
 table.data-table thead tr { background: var(--dark); }
 table.data-table th {
   text-align: left; padding: 10px 12px; font-size: 11px; color: var(--cream);
@@ -389,8 +394,7 @@ table.data-table tbody tr:hover { background: var(--accent-bg); }
 .birthday-icon { font-size: 16px; }
 .birthdays-hint { font-size: 11px; color: var(--ink-soft); margin-top: 8px; }
 
-/* ---------- Colonne Brevo : boutons Prospect / Adhérent ---------- */
-.brevo-btns { display: flex; gap: 6px; }
-.row-action-sent:disabled { opacity: 1; cursor: default; }
-.row-action-locked:disabled { opacity: 0.4; cursor: not-allowed; }
-.row-action-locked:hover { background: transparent; color: inherit; }
+/* ---------- Colonne Brevo : boutons P / A, puis « Envoyé » ---------- */
+.brevo-btns { display: flex; gap: 4px; }
+.brevo-mini { padding: 3px 0; width: 26px; text-align: center; font-weight: 600; }
+.brevo-sent { display: inline-block; border: 0.5px solid #3F8F5C; background: #3F8F5C; color: #fff; font-size: 10.5px; padding: 4px 10px; border-radius: 20px; }
