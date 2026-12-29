@@ -556,6 +556,14 @@ function getPeriodRange() {
   return { start: s, end: e };
 }
 
+// Adhésions dont le contrat commence dans la période (à défaut de date de début : date d'adhésion)
+function adhesionsStartingIn(start, end) {
+  return adhesions.filter(a => {
+    const d = a.date_debut_contrat || a.date_adhesion;
+    return d && inRange(d + 'T12:00:00', start, end);
+  });
+}
+
 function computeStats() {
   const { start, end } = getPeriodRange();
 
@@ -578,11 +586,9 @@ function computeStats() {
     if (r && inRange(r + 'T12:00:00', start, end)) rdvIds.add(c.id);
   });
 
+  // Chiffre d'affaires : selon la date de DÉBUT DE CONTRAT (et non la date de signature)
   let ca = 0;
-  signatureIds.forEach(id => {
-    const adh = getAdhesion(id);
-    if (adh) ca += Number(adh.montant) || 0;
-  });
+  adhesionsStartingIn(start, end).forEach(adh => { ca += Number(adh.montant) || 0; });
 
   return { nouveaux, decouverte: decouverteIds.size, rdv: rdvIds.size, signatures: signatureIds.size, ca, start, end };
 }
@@ -611,7 +617,11 @@ function getDashboardFilterContacts(type, start, end) {
     });
     return contacts.filter(c => ids.has(c.id));
   }
-  if (type === 'signatures' || type === 'ca') {
+  if (type === 'ca') {
+    const ids = new Set(adhesionsStartingIn(start, end).map(a => a.contact_id));
+    return contacts.filter(c => ids.has(c.id));
+  }
+  if (type === 'signatures') {
     const ids = new Set(statutHistorique
       .filter(h => h.statut === 'Adhérent' && inRange(h.date_changement, start, end))
       .map(h => h.contact_id));
@@ -1201,41 +1211,53 @@ function copyFieldText(elementId, btnEl) {
 }
 
 function renderDetailViewFields(c) {
+  const row = (cls, items) => `<div class="form-grid ${cls}">${items.join('')}</div>`;
   document.getElementById('detail-view-fields').innerHTML = [
-    field('Date', formatDateFR(c.created_at, true)),
-    field('Âge', c.age),
-    field('Date de naissance', c.date_naissance ? formatBirthDateFR(c.date_naissance) : null),
-    field('Prénom', c.prenom),
-    field('Nom', c.nom),
-    fieldEmail('Email', c.email),
-    field('Téléphone', c.telephone),
-    field('Adresse', c.adresse),
-    field('Dept / CP', c.dept_cp),
-    field('Ville', c.ville),
-    field('Pays', c.pays || 'France'),
-    field('Connu par', c.connu_par),
-    field('Type de contact', c.type_contact),
-    c.connu_par === 'Recommandation' ? field('Recommandé par', c.recommande_par) : '',
-    fieldHTML('Commentaire général', getLatestComment(c.id)),
+    row('fg-ident', [
+      field('Date', formatDateFR(c.created_at, true)),
+      field('Prénom', c.prenom),
+      field('Nom', c.nom),
+    ]),
+    row('fg-contact', [
+      field('Âge', c.age),
+      field('Date de naissance', c.date_naissance ? formatBirthDateFR(c.date_naissance) : null),
+      fieldEmail('Email', c.email),
+      field('Téléphone', c.telephone),
+    ]),
+    row('fg-address', [
+      field('Adresse', c.adresse),
+      field('Dept / CP', c.dept_cp),
+      field('Ville', c.ville),
+      field('Pays', c.pays || 'France'),
+    ]),
+    row('grid-2', [
+      field('Connu par', c.connu_par),
+      field('Type de contact', c.type_contact),
+    ]),
+    c.connu_par === 'Recommandation' ? row('grid-2', [field('Recommandé par', c.recommande_par), '<div></div>']) : '',
+    row('', [fieldHTML('Commentaire général', getLatestComment(c.id))]),
   ].join('');
 }
 
 function renderDetailEditFields(c) {
+  const d0 = c.created_at ? new Date(c.created_at) : new Date();
+  const dateVal = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}-${String(d0.getDate()).padStart(2, '0')}`;
+  document.getElementById('detail-edit-fields').dataset.initialDate = dateVal;
   document.getElementById('detail-edit-fields').innerHTML = `
-    <div class="form-grid grid-2">
+    <div class="form-grid fg-ident">
+      <div class="field"><label>Date</label><input type="date" id="e-date" value="${dateVal}"></div>
       <div class="field"><label>Prénom</label><input id="e-prenom" value="${escapeHtml(c.prenom)}"></div>
       <div class="field"><label>Nom</label><input id="e-nom" value="${escapeHtml(c.nom)}"></div>
     </div>
-    <div class="form-grid grid-2">
+    <div class="form-grid fg-contact">
       <div class="field"><label>Âge</label><input type="number" id="e-age" value="${c.age || ''}"></div>
-      <div class="field"><label>Email</label><input type="email" id="e-email" value="${escapeHtml(c.email || '')}"></div>
-    </div>
-    <div class="form-grid grid-2">
       <div class="field"><label>Date de naissance</label><input type="date" id="e-naissance" value="${c.date_naissance || ''}"></div>
-      <div></div>
-    </div>
-    <div class="form-grid grid-2">
+      <div class="field"><label>Email</label><input type="email" id="e-email" value="${escapeHtml(c.email || '')}"></div>
       <div class="field"><label>Téléphone</label><input id="e-telephone" value="${escapeHtml(c.telephone || '')}"></div>
+    </div>
+    <div class="form-grid fg-address">
+      <div class="field"><label>Adresse</label><input id="e-adresse" value="${escapeHtml(c.adresse || '')}"></div>
+      <div class="field"><label>Dept / CP</label><input id="e-deptcp" value="${escapeHtml(c.dept_cp || '')}"></div>
       <div class="field"><label>Ville</label><input id="e-ville" value="${escapeHtml(c.ville || '')}"></div>
       <div class="field">
         <label>Pays</label>
@@ -1244,10 +1266,6 @@ function renderDetailEditFields(c) {
           <option value="Suisse" ${c.pays === 'Suisse' ? 'selected' : ''}>Suisse</option>
         </select>
       </div>
-    </div>
-    <div class="form-grid grid-2">
-      <div class="field"><label>Adresse</label><input id="e-adresse" value="${escapeHtml(c.adresse || '')}"></div>
-      <div class="field"><label>Dept / CP</label><input id="e-deptcp" value="${escapeHtml(c.dept_cp || '')}"></div>
     </div>
     <div class="form-grid grid-2">
       <div class="field">
@@ -1320,6 +1338,10 @@ async function saveEditedFields() {
     recommande_par: document.getElementById('e-recommande-par').value.trim() || null,
     commentaire_general: getRichHTML('e-commentaire') || null,
   };
+  const newDate = document.getElementById('e-date').value;
+  if (newDate && newDate !== document.getElementById('detail-edit-fields').dataset.initialDate) {
+    payload.created_at = new Date(newDate + 'T12:00:00').toISOString();
+  }
   const { error } = await supabaseClient.from('contacts').update(payload).eq('id', c.id);
   if (error) { alert("Erreur à la modification : " + error.message); return; }
   await loadAllData();
