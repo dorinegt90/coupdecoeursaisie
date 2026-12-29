@@ -390,7 +390,9 @@ table.data-table tbody tr:hover { background: var(--accent-bg); }
 @media (max-width: 900px) { .stat-grid { grid-template-columns: repeat(2, 1fr); } }
 
 /* ---------- Anniversaires ---------- */
-.birthdays-title { margin-top: 24px; }
+.birthdays-box { margin-top: 24px; background: var(--badge-rdv-bg); border-radius: var(--radius-lg); padding: 14px 16px 12px; }
+.birthdays-title { margin-top: 0; color: var(--badge-rdv-text); }
+.birthdays-box .recent-row { background: var(--card); }
 .birthday-icon { font-size: 16px; }
 .birthdays-hint { font-size: 11px; color: var(--ink-soft); margin-top: 8px; }
 
@@ -398,3 +400,12 @@ table.data-table tbody tr:hover { background: var(--accent-bg); }
 .brevo-btns { display: flex; gap: 4px; }
 .brevo-mini { padding: 3px 0; width: 26px; text-align: center; font-weight: 600; }
 .brevo-sent { display: inline-block; border: 0.5px solid #3F8F5C; background: #3F8F5C; color: #fff; font-size: 10.5px; padding: 4px 10px; border-radius: 20px; }
+
+/* ---------- Lignes communes Nouveau contact / Fiche contact (même structure) ---------- */
+.fg-ident   { grid-template-columns: 1fr 1fr 1fr; }
+.fg-contact { grid-template-columns: 1fr 1.4fr 2fr 2fr; }
+.fg-address { grid-template-columns: 2fr 1fr 1fr 1fr; }
+@media (max-width: 760px) {
+  .fg-ident, .fg-contact, .fg-address { grid-template-columns: 1fr 1fr; }
+}
+#detail-view-fields .detail-field { min-width: 0; overflow-wrap: anywhere; }
